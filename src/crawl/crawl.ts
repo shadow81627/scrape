@@ -1,13 +1,14 @@
 import cheerio from 'cheerio';
-import getHtml from '../utils/getHtml';
-import { Url } from '../db/entity/Url';
 import _ from 'lodash';
+import { eq, sql } from 'drizzle-orm';
+import getHtml from '../utils/getHtml';
 import { processHtml } from '../scrape/processHtml';
 import { processLinkData } from '../scrape/processLinkData';
-import { CrawlIssue } from '../db/entity/CrawlIssue';
 import isValidUrl from '../utils/isValidUrl';
-import AppDataSource from '../db/data-source';
 import parseHrtimeToSeconds from '../utils/parseHrtimeToSeconds';
+import getOrCreateConnection from '../utils/getOrCreateConnection';
+import { crawlIssue, NewUrl, url as urlTable, urlUrls } from '../db/schema';
+import { generateId, getUrl, urlRow, urlToParts } from '../db/url';
 
 export const allowedHosts = [
   'shop.coles.com.au',
@@ -75,16 +76,37 @@ export function isCrawlableUrl(link: string): boolean {
     return false;
   }
 }
+
+// Insert or update by id, the way TypeORM's manager.save(entity) did.
+function saveUrl(row: NewUrl): void {
+  const db = getOrCreateConnection();
+  const now = new Date();
+  db.insert(urlTable)
+    .values({ createdAt: now, updatedAt: now, ...row })
+    .onConflictDoUpdate({
+      target: urlTable.id,
+      set: {
+        hostname: row.hostname,
+        pathname: row.pathname,
+        search: row.search,
+        crawledAt: row.crawledAt,
+        duration: row.duration,
+        canonicalId: row.canonicalId,
+        url: row.url,
+        updatedAt: now,
+        version: sql`${urlTable.version} + 1`,
+      },
+    })
+    .run();
+}
+
 export default async function crawl(
   url: string,
 ): Promise<{ duration: number; links: string[] }> {
   const startTime = process.hrtime();
   const hostname = new URL(url).hostname;
   let links: string[] = [];
-  if (!AppDataSource.isInitialized) {
-    await AppDataSource.initialize();
-  }
-  const connection = AppDataSource;
+  const db = getOrCreateConnection();
   try {
     // fetch browser rendered html
     const html = await getHtml({ url });
@@ -103,25 +125,24 @@ export default async function crawl(
       });
     }
 
-    const urlParts = Url.urlToParts(url);
-    const dbCanonical =
-      (await connection.manager.findOne(Url, {
-        where: [{ id: Url.generateId(Url.urlToParts(canonical)) }],
-        relations: { urls: true },
-      })) ?? new Url(Url.urlToParts(canonical));
-    const dbUrl = new Url({
-      ...urlParts,
+    const urlParts = urlToParts(url);
+    const canonicalParts = urlToParts(canonical);
+    const canonicalId = generateId(canonicalParts);
+    const canonicalRow =
+      db.select().from(urlTable).where(eq(urlTable.id, canonicalId)).get() ??
+      urlRow(canonicalParts);
+    saveUrl({
+      ...canonicalRow,
       crawledAt: new Date(),
-      canonical: dbCanonical,
+      duration: Number(parseHrtimeToSeconds(process.hrtime(startTime))),
     });
-    dbCanonical.crawledAt = new Date();
-    dbCanonical.duration = Number(
-      parseHrtimeToSeconds(process.hrtime(startTime)),
+    saveUrl(
+      urlRow(urlParts, {
+        crawledAt: new Date(),
+        duration: Number(parseHrtimeToSeconds(process.hrtime(startTime))),
+        canonicalId,
+      }),
     );
-    await connection.manager.save(dbCanonical);
-    dbUrl.crawledAt = new Date();
-    dbUrl.duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
-    await connection.manager.save(dbUrl);
 
     // console.log(iteration, dbCanonical.url);
     // TODO set all non canonical urls to crawled as well
@@ -137,7 +158,7 @@ export default async function crawl(
               href.startsWith('/') ||
               href.startsWith('://'))
           ) {
-            return Url.getUrl(new URL(href, `https://${hostname}`));
+            return getUrl(new URL(href, `https://${hostname}`));
           }
         } catch (_) {
           // invalid url
@@ -148,34 +169,50 @@ export default async function crawl(
       .filter(isCrawlableUrl);
 
     try {
-      const newLinks = links.map((link) => new Url(Url.urlToParts(link)));
-      dbCanonical.urls = Promise.resolve(
-        _.uniqBy(((await dbCanonical.urls) ?? []).concat(newLinks), function (
-          link,
-        ) {
-          return link.id;
-        }),
+      const newLinks = _.uniqBy(
+        links.map((link) => urlRow(urlToParts(link))),
+        'id',
       );
-      await connection.manager.save(dbCanonical);
+      for (const link of newLinks) {
+        db.insert(urlTable).values(link).onConflictDoNothing().run();
+        db.insert(urlUrls)
+          .values({ urlId: canonicalId, relatedUrlId: link.id })
+          .onConflictDoNothing()
+          .run();
+      }
     } catch (e) {
       console.error('Urls Error', url, e);
     }
   } catch (error) {
     console.error('Error', url, error);
-    const dbUrl =
-      (await connection.manager.findOne(Url, {
-        where: [{ id: Url.generateId(Url.urlToParts(url)) }],
-      })) ?? (await connection.manager.save(new Url(Url.urlToParts(url))));
+    const urlParts = urlToParts(url);
+    const dbUrlId = generateId(urlParts);
+    const dbUrl = db
+      .select()
+      .from(urlTable)
+      .where(eq(urlTable.id, dbUrlId))
+      .get();
+    if (!dbUrl) {
+      saveUrl(urlRow(urlParts));
+    }
     // No crawledAt stamp: the issue row records the failure and the next run
     // retries the url instead of losing it.
-    const issue = new CrawlIssue();
-    issue.name = error instanceof Error ? error.name : String(error);
-    issue.description =
-      error instanceof Error ? error.message : String(error);
-    issue.url = dbUrl;
-    dbUrl.duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
-    await connection.manager.save(dbUrl);
-    await connection.manager.save(issue);
+    const duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
+    db.update(urlTable)
+      .set({
+        duration,
+        updatedAt: new Date(),
+        version: sql`${urlTable.version} + 1`,
+      })
+      .where(eq(urlTable.id, dbUrlId))
+      .run();
+    db.insert(crawlIssue)
+      .values({
+        name: error instanceof Error ? error.name : String(error),
+        description: error instanceof Error ? error.message : String(error),
+        urlId: dbUrlId,
+      })
+      .run();
   }
   const duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
   return { duration, links };

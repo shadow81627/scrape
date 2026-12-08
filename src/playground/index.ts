@@ -1,4 +1,3 @@
-import AppDataSource from '../db/data-source';
 import deleteDisallowedDomains from './deleteDisallowedDomains';
 import deleteDuplicateUrls from './deleteDuplicateUrls';
 import colesNationalReplaceUrls from './colesNationalReplaceUrls';
@@ -10,8 +9,6 @@ import deleteBudgetBytesCommentUrls from './deleteBudgetBytesCommentUrls';
 import diet from './diet';
 
 (async () => {
-  await AppDataSource.initialize();
-
   const responses = {
     deleteBudgetBytesCommentUrls: '',
     deleteDisallowedDomains: '',
@@ -20,9 +17,9 @@ import diet from './diet';
     deleteDuplicateUrls: '',
     resetRedirectedColesUrls: '',
     // gitTimeStamps: '',
-  }
+  };
 
-  responses.deleteBudgetBytesCommentUrls = await deleteBudgetBytesCommentUrls()
+  responses.deleteBudgetBytesCommentUrls = await deleteBudgetBytesCommentUrls();
   responses.deleteDisallowedDomains = await deleteDisallowedDomains();
   responses.colesNationalReplaceUrls = await colesNationalReplaceUrls();
   responses.incorrectUrlIds = await incorrectUrlIds();
@@ -33,6 +30,4 @@ import diet from './diet';
   await countUrlSearch();
 
   console.table(responses);
-
-  await AppDataSource.destroy();
 })();

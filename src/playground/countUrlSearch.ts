@@ -1,13 +1,13 @@
-import AppDataSource from '../db/data-source';
-import { Url } from '../db/entity';
+import getOrCreateConnection from '../utils/getOrCreateConnection';
+import { url as urlTable } from '../db/schema';
 
 export default async function countUrlSearch(): Promise<void> {
-  const connection = AppDataSource;
+  const db = getOrCreateConnection();
   console.log('fetch all urls to count search params');
   const paramsMap: Record<string, string[]> = {};
-  const links = await connection.manager.find(Url);
+  const links = db.select().from(urlTable).all();
   for (const link of links) {
-    const params = new URLSearchParams(link.search);
+    const params = new URLSearchParams(link.search ?? undefined);
     for (const [key] of params) {
       const paramUrls = paramsMap[key] ?? [];
       if (link.id) {
