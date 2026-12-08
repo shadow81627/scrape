@@ -239,8 +239,8 @@ importers:
         specifier: 7.5.7
         version: 7.5.7
       schema-dts:
-        specifier: 0.7.1
-        version: 0.7.1(typescript@5.9.3)
+        specifier: 0.11.0
+        version: 0.11.0(typescript@5.9.3)
       slugify:
         specifier: 1.4.5
         version: 1.4.5
@@ -2435,10 +2435,10 @@ packages:
     resolution: {integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==}
     engines: {node: '>=v12.22.7'}
 
-  schema-dts@0.7.1:
-    resolution: {integrity: sha512-BCbdw1DtSJErERmKrTyu8K+nyuEwfKgRwSTctlklBqnAAkt9+w//Xg8vgRSzknGNBne+DUGLtL372KlLuI002w==}
+  schema-dts@0.11.0:
+    resolution: {integrity: sha512-vQgm1BTUb+PYNayCFXb3R6xXovzdigRIDKZ4BWthmJwqrxJZHNGsDXE7k/iXVcPI8vxHVcAaeQ7QNP9RrlQDEw==}
     peerDependencies:
-      typescript: '>=3.4.0'
+      typescript: '>=4.1.0'
 
   semver-compare@1.0.0:
     resolution: {integrity: sha512-YM3/ITh2MJ5MtzaM429anh+x2jiLVjqILF4m4oyQB18W7Ggea7BfqdH/wGMK7dDiMghv/6WG7znWMwUDzJiXow==}
@@ -5347,7 +5347,7 @@ snapshots:
     dependencies:
       xmlchars: 2.2.0
 
-  schema-dts@0.7.1(typescript@5.9.3):
+  schema-dts@0.11.0(typescript@5.9.3):
     dependencies:
       typescript: 5.9.3
 
