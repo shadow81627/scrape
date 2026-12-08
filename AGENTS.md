@@ -6,9 +6,10 @@ Web content scraper. A TypeScript CLI (CommonJS) that crawls recipe and supermar
 
 ## Build commands
 
-Package manager: pnpm. There is no test runner. The gates are:
+Package manager: pnpm. The gates are:
 
 - `pnpm exec tsc --noEmit` for types.
+- `pnpm test` for the unit tests (`node:test` via ts-node).
 - `pnpm run smoke:db` for the SQLite schema and the crawl seed query.
 
 Everyday commands: `pnpm run crawl` drains the url table through Crawlee, `pnpm run scrape` runs the content pipeline over the files, `pnpm run lint` runs eslint.

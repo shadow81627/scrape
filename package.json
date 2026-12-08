@@ -11,6 +11,7 @@
     "scrape:dry": "ts-node src/index.ts --no-scrape",
     "crawl": "ts-node src/crawl/index.ts",
     "smoke:db": "ts-node scripts/smoke-db.ts",
+    "test": "node --test --require ts-node/register tests/*.test.ts",
     "lint": "eslint --ext .js,.ts,.json --ignore-path .gitignore .",
     "lint:fix": "pnpm run lint -- --fix"
   },
