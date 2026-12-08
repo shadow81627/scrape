@@ -10,14 +10,13 @@ import {
   VersionColumn,
   Relation,
   JoinColumn,
-  OneToOne,
+  CreateDateColumn,
+  UpdateDateColumn,
+  DeleteDateColumn,
 } from 'typeorm';
 import { v5 as uuidv5 } from 'uuid';
 import isValidUrl from '../../utils/isValidUrl';
-import { Dated } from '../util/Dated';
 import { CrawlIssue } from './CrawlIssue';
-import { Image } from './Image';
-import { Thing } from './Thing';
 
 interface UrlParts {
   hostname: string;
@@ -47,10 +46,14 @@ export class Url {
   @Column({ nullable: true, type: 'bigint' })
   duration?: number | null;
 
-  @Column(() => Dated, {
-    prefix: false,
-  })
-  dated?: Dated;
+  @CreateDateColumn({ type: 'timestamp' })
+  public createdAt?: Date;
+
+  @UpdateDateColumn({ type: 'timestamp' })
+  public updatedAt?: Date;
+
+  @DeleteDateColumn({ type: 'timestamp' })
+  public deletedAt?: Date;
 
   @VersionColumn()
   version?: number;
@@ -65,16 +68,6 @@ export class Url {
     name: 'url_urls',
   })
   urls?: Promise<Relation<Url[]>>;
-
-  @OneToOne(() => Image)
-  @JoinColumn()
-  image?: Relation<Image>;
-
-  @ManyToMany(() => Thing, { nullable: true })
-  @JoinTable({
-    name: "thing_urls",
-  })
-  things?: Promise<Relation<Thing[]>>;
 
   @OneToMany(() => CrawlIssue, (issue: CrawlIssue) => issue.url)
   issues?: Relation<CrawlIssue>;

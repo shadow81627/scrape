@@ -6,7 +6,6 @@
   "license": "UNLICENSED",
   "scripts": {
     "playground": "ts-node src/playground/index.ts",
-    "load:db": "ts-node src/db/load/index.ts",
     "scrape": "ts-node src/index.ts",
     "scrape:new": "ts-node src/index.ts --only-new",
     "scrape:dry": "ts-node src/index.ts --no-scrape",

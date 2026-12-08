@@ -6,9 +6,6 @@ import incorrectUrlIds from './incorrectUrlId';
 import resetRedirectedColesUrls from './resetRedirectedColesUrls';
 import countUrlSearch from './countUrlSearch';
 // import gitTimeStamps from './gitTimeStamps';
-import urlsMissingUrls from './urlsMissingUrls';
-import probeImages from './probeImages';
-import imageUrls from './imageUrls';
 import deleteBudgetBytesCommentUrls from './deleteBudgetBytesCommentUrls';
 import diet from './diet';
 
@@ -22,9 +19,6 @@ import diet from './diet';
     incorrectUrlIds: '',
     deleteDuplicateUrls: '',
     resetRedirectedColesUrls: '',
-    probeImages: '',
-    urlsMissingUrls: '',
-    imageUrls: '',
     // gitTimeStamps: '',
   }
 
@@ -34,9 +28,6 @@ import diet from './diet';
   responses.incorrectUrlIds = await incorrectUrlIds();
   responses.deleteDuplicateUrls = await deleteDuplicateUrls();
   responses.resetRedirectedColesUrls = await resetRedirectedColesUrls();
-  responses.imageUrls = await imageUrls();
-  responses.probeImages = await probeImages();
-  responses.urlsMissingUrls = await urlsMissingUrls();
   // responses.gitTimeStamps = await gitTimeStamps();
   await diet();
   await countUrlSearch();
