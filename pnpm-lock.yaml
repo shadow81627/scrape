@@ -176,8 +176,8 @@ importers:
         specifier: 1.1.1
         version: 1.1.1
       '@types/lodash':
-        specifier: 4.14.162
-        version: 4.14.162
+        specifier: 4.17.28
+        version: 4.17.28
       '@types/luxon':
         specifier: 1.25.0
         version: 1.25.0
@@ -728,8 +728,8 @@ packages:
   '@types/json-schema@7.0.6':
     resolution: {integrity: sha512-3c+yGKvVP5Y9TYBEibGNR+kLtijnj7mYrXRg+WpFb2X9xm04g/DXYkfg4hmzJQosc9snFNUPkbYIhu+KAm6jJw==}
 
-  '@types/lodash@4.14.162':
-    resolution: {integrity: sha512-alvcho1kRUnnD1Gcl4J+hK0eencvzq9rmzvFPRmP5rPHx9VVsJj6bKLTATPVf9ktgv4ujzh7T+XWKp+jhuODig==}
+  '@types/lodash@4.17.28':
+    resolution: {integrity: sha512-2iP9dTMtHQOGZq086o7CyIVz5h3hCS7xqG1dZg3hfbxqcB5/ZaFD+vOp9ebR8YlbCQr84OQjBiv/qgITjHSrYA==}
 
   '@types/luxon@1.25.0':
     resolution: {integrity: sha512-iIJp2CP6C32gVqI08HIYnzqj55tlLnodIBMCcMf28q9ckqMfMzocCmIzd9JWI/ALLPMUiTkCu1JGv3FFtu6t3g==}
@@ -3553,7 +3553,7 @@ snapshots:
 
   '@types/json-schema@7.0.6': {}
 
-  '@types/lodash@4.14.162': {}
+  '@types/lodash@4.17.28': {}
 
   '@types/luxon@1.25.0': {}
 
