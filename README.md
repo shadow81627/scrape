@@ -6,7 +6,7 @@
 ## Usage
 
 ```bash
-yarn scrape -- --url https://www.joyousapron.com/vietnamese-noodle-bowl/#recipe
+npm run scrape -- --url https://www.joyousapron.com/vietnamese-noodle-bowl/#recipe
 ```
 
 ## TODO

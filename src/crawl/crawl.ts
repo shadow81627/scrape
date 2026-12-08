@@ -6,9 +6,33 @@ import { processHtml } from '../scrape/processHtml';
 import { processLinkData } from '../scrape/processLinkData';
 import { CrawlIssue } from '../db/entity/CrawlIssue';
 import isValidUrl from '../utils/isValidUrl';
-import { expose } from 'threads/worker';
 import AppDataSource from '../db/data-source';
 import parseHrtimeToSeconds from '../utils/parseHrtimeToSeconds';
+
+export const allowedHosts = [
+  'shop.coles.com.au',
+  'woolworths.com.au',
+  'budgetbytes.com',
+  'connoisseurusveg.com',
+  'ohmyveggies.com',
+  'thekitchn.com',
+  'veganricha.com',
+  'itdoesnttastelikechicken.com',
+  'minimalistbaker.com',
+  'avirtualvegan.com',
+  'heynutritionlady.com',
+  'veggiesdontbite.com',
+  'mydarlingvegan.com',
+  'kblog.lunchboxbunch.com',
+  'healthyhappylife.com',
+  'shelikesfood.com',
+  'helloveggie.co',
+  'mayihavethatrecipe.com',
+  'veggieinspiredjourney.com',
+  'veganosity.com',
+  'yupitsvegan.com',
+  'blog.fatfreevegan.com',
+];
 
 const disallowedHosts = [
   'twitter.com',
@@ -29,11 +53,34 @@ const disallowedHosts = [
   'api.whatsapp.com',
   'instagram.com',
 ];
+
+// The same host and path rules the seed query applies in SQL.
+const excludedPathPatterns = [
+  /\.jpg$/,
+  /\/wprm_print\//,
+  /\/comment-page-\d/,
+  /printrecipe/,
+  /\.mp3$/,
+  /^\/wp-content\//,
+];
+
+export function isCrawlableUrl(link: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(link);
+    if (!allowedHosts.includes(hostname) || disallowedHosts.includes(hostname)) {
+      return false;
+    }
+    return !excludedPathPatterns.some((pattern) => pattern.test(pathname));
+  } catch {
+    return false;
+  }
+}
 export default async function crawl(
   url: string,
-): Promise<{ duration: number }> {
+): Promise<{ duration: number; links: string[] }> {
   const startTime = process.hrtime();
   const hostname = new URL(url).hostname;
+  let links: string[] = [];
   if (!AppDataSource.isInitialized) {
     await AppDataSource.initialize();
   }
@@ -80,7 +127,7 @@ export default async function crawl(
     // TODO set all non canonical urls to crawled as well
 
     // get a unique list of valid urls on the same origin
-    const links: string[] = $('a[href]')
+    links = $('a[href]')
       .map((_, e) => {
         try {
           const href = $(e).attr('href');
@@ -98,12 +145,7 @@ export default async function crawl(
       })
       .get()
       .filter(Boolean)
-      .filter((link) => !disallowedHosts.includes(new URL(link).hostname))
-      .filter(link => !link.match(/\/.+?\/comment-page-\d/))
-      .filter(
-        (link) =>
-          !link.startsWith('https://woolworths.com.au/shop/printrecipe'),
-      );
+      .filter(isCrawlableUrl);
 
     try {
       const newLinks = links.map((link) => new Url(Url.urlToParts(link)));
@@ -124,25 +166,17 @@ export default async function crawl(
       (await connection.manager.findOne(Url, {
         where: [{ id: Url.generateId(Url.urlToParts(url)) }],
       })) ?? (await connection.manager.save(new Url(Url.urlToParts(url))));
-    dbUrl.crawledAt = new Date();
+    // No crawledAt stamp: the issue row records the failure and the next run
+    // retries the url instead of losing it.
     const issue = new CrawlIssue();
-    issue.name = error.name;
-    issue.description = error.message;
+    issue.name = error instanceof Error ? error.name : String(error);
+    issue.description =
+      error instanceof Error ? error.message : String(error);
     issue.url = dbUrl;
     dbUrl.duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
     await connection.manager.save(dbUrl);
     await connection.manager.save(issue);
   }
   const duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
-  return { duration };
+  return { duration, links };
 }
-async function complete() {
-  AppDataSource.destroy()
-}
-
-const worker = {
-  crawl,
-  complete,
-}
-export type Crawler = typeof worker;
-expose(worker);
