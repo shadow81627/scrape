@@ -242,8 +242,8 @@ importers:
         specifier: 0.7.1
         version: 0.7.1(typescript@5.9.3)
       slugify:
-        specifier: 1.4.5
-        version: 1.4.5
+        specifier: 1.6.9
+        version: 1.6.9
       threads:
         specifier: 1.7.0
         version: 1.7.0(supports-color@7.2.0)
@@ -2485,8 +2485,8 @@ packages:
     resolution: {integrity: sha512-Qu+VC3EwYLldKa1fCxuuvULvSJOKEgk9pi8dZeCVK7TqBfUNTH4sFkk4joj8afVSfAYgJoSOetjx9QWOJ5mYoQ==}
     engines: {node: '>=6'}
 
-  slugify@1.4.5:
-    resolution: {integrity: sha512-WpECLAgYaxHoEAJ8Q1Lo8HOs1ngn7LN7QjXgOLbmmfkcWvosyk4ZTXkTzKyhngK640USTZUlgoQJfED1kz5fnQ==}
+  slugify@1.6.9:
+    resolution: {integrity: sha512-vZ7rfeehZui7wQs438JXBckYLkIIdfHOXsaVEUMyS5fHo1483l1bMdo0EDSWYclY0yZKFOipDy4KHuKs6ssvdg==}
     engines: {node: '>=8.0.0'}
 
   smart-buffer@4.2.0:
@@ -5384,7 +5384,7 @@ snapshots:
       astral-regex: 1.0.0
       is-fullwidth-code-point: 2.0.0
 
-  slugify@1.4.5: {}
+  slugify@1.6.9: {}
 
   smart-buffer@4.2.0: {}
 
