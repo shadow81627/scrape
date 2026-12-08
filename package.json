@@ -12,7 +12,7 @@
     "scrape:dry": "ts-node src/index.ts --no-scrape",
     "crawl": "ts-node src/crawl/index.ts",
     "lint": "eslint --ext .js,.ts,.json --ignore-path .gitignore .",
-    "lint:fix": "npm run lint -- --fix"
+    "lint:fix": "pnpm run lint -- --fix"
   },
   "homepage": "https://daim.dev",
   "author": {
@@ -72,5 +72,6 @@
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "packageManager": "pnpm@12.16.1"
 }
