@@ -4,32 +4,7 @@ import { shuffle } from 'lodash';
 import { BasicCrawler, Configuration, RequestQueue } from 'crawlee';
 import AppDataSource from '../db/data-source';
 import { Url } from '../db/entity/Url';
-import crawl from './crawl';
-
-const allowedHosts = [
-  'shop.coles.com.au',
-  'woolworths.com.au',
-  'budgetbytes.com',
-  'connoisseurusveg.com',
-  'ohmyveggies.com',
-  'thekitchn.com',
-  'veganricha.com',
-  'itdoesnttastelikechicken.com',
-  'minimalistbaker.com',
-  'avirtualvegan.com',
-  'heynutritionlady.com',
-  'veggiesdontbite.com',
-  'mydarlingvegan.com',
-  'kblog.lunchboxbunch.com',
-  'healthyhappylife.com',
-  'shelikesfood.com',
-  'helloveggie.co',
-  'mayihavethatrecipe.com',
-  'veggieinspiredjourney.com',
-  'veganosity.com',
-  'yupitsvegan.com',
-  'blog.fatfreevegan.com',
-];
+import crawl, { allowedHosts } from './crawl';
 
 async function fetchCrawlUrls(): Promise<Url[]> {
   const connection = AppDataSource;
@@ -89,12 +64,25 @@ async function addUncrawledRequests(
   if (!links.length) {
     return;
   }
-  const crawled = await AppDataSource.getRepository(Url).find({
-    where: { url: In(links), crawledAt: Not(IsNull()) },
-    select: { url: true },
-  });
-  const crawledUrls = new Set(crawled.map((url) => url.url));
-  const fresh = links.filter((link) => !crawledUrls.has(link));
+  const linkIds = links.map((link) => Url.generateId(Url.urlToParts(link)));
+  const crawledIds = new Set<string>();
+  // Chunk the IN list: a page can carry thousands of links.
+  const chunkSize = 500;
+  for (let start = 0; start < linkIds.length; start += chunkSize) {
+    const chunk = linkIds.slice(start, start + chunkSize);
+    const crawled = await AppDataSource.getRepository(Url).find({
+      where: { id: In(chunk), crawledAt: Not(IsNull()) },
+      select: { id: true },
+    });
+    crawled.forEach((url) => {
+      if (url.id) {
+        crawledIds.add(url.id);
+      }
+    });
+  }
+  const fresh = links.filter(
+    (_, index) => !crawledIds.has(linkIds[index]),
+  );
   if (fresh.length) {
     await addRequests(fresh);
   }
@@ -102,36 +90,43 @@ async function addUncrawledRequests(
 
 (async () => {
   await AppDataSource.initialize();
-  // Nothing Crawlee stores between runs matters: the MySQL url table is the
-  // queue that survives, so keep its storage in memory.
-  Configuration.getGlobalConfig().set('persistStorage', false);
-  const requestQueue = await RequestQueue.open();
-  const urls = await fetchCrawlUrls();
-  await requestQueue.addRequests(
-    urls.map((url) => ({ url: url.url, uniqueKey: url.id })),
-  );
-  console.log('Queued', urls.length, 'urls to crawl.');
-
-  let iteration = 0;
-  const crawler = new BasicCrawler({
-    requestQueue,
-    // The old thread pool ran one browser at a time; keep that.
-    maxConcurrency: 1,
-    maxRequestRetries: 1,
-    // getHtml allows a 120s page timeout plus a 15s settle.
-    requestHandlerTimeoutSecs: 300,
-    requestHandler: async ({ request, addRequests }) => {
-      const { duration, links } = await crawl(request.url);
-      iteration++;
-      console.log(iteration, request.url, duration);
-      await addUncrawledRequests(addRequests, links);
-    },
-    failedRequestHandler: async ({ request, error }) => {
-      console.error('Crawler request failed', request.url, error);
-    },
-  });
-
   try {
+    // Nothing Crawlee stores between runs matters: the MySQL url table is the
+    // queue that survives, so keep its storage in memory.
+    const configuration = new Configuration({ persistStorage: false });
+    const requestQueue = await RequestQueue.open(undefined, {
+      config: configuration,
+    });
+    const urls = await fetchCrawlUrls();
+    // The url string is the one queue key, for seeds and discovered links
+    // alike, so a page never enters the queue twice.
+    await requestQueue.addRequests(urls.map((url) => ({ url: url.url })));
+    console.log('Queued', urls.length, 'urls to crawl.');
+
+    let iteration = 0;
+    const crawler = new BasicCrawler(
+      {
+        requestQueue,
+        // The old thread pool ran one browser at a time; keep that.
+        maxConcurrency: 1,
+        maxRequestRetries: 1,
+        // Cap a run: discovered links keep feeding the queue.
+        maxRequestsPerCrawl: Number(process.env.CRAWL_MAX_REQUESTS ?? 1000),
+        // getHtml allows a 120s page timeout plus a 15s settle.
+        requestHandlerTimeoutSecs: 300,
+        requestHandler: async ({ request, addRequests }) => {
+          const { duration, links } = await crawl(request.url);
+          iteration++;
+          console.log(iteration, request.url, duration);
+          await addUncrawledRequests(addRequests, links);
+        },
+        failedRequestHandler: async ({ request, error }) => {
+          console.error('Crawler request failed', request.url, error);
+        },
+      },
+      configuration,
+    );
+
     await crawler.run();
   } finally {
     await AppDataSource.destroy();
