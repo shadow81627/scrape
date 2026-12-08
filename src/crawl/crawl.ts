@@ -6,7 +6,6 @@ import { processHtml } from '../scrape/processHtml';
 import { processLinkData } from '../scrape/processLinkData';
 import { CrawlIssue } from '../db/entity/CrawlIssue';
 import isValidUrl from '../utils/isValidUrl';
-import { expose } from 'threads/worker';
 import AppDataSource from '../db/data-source';
 import parseHrtimeToSeconds from '../utils/parseHrtimeToSeconds';
 
@@ -31,9 +30,10 @@ const disallowedHosts = [
 ];
 export default async function crawl(
   url: string,
-): Promise<{ duration: number }> {
+): Promise<{ duration: number; links: string[] }> {
   const startTime = process.hrtime();
   const hostname = new URL(url).hostname;
+  let links: string[] = [];
   if (!AppDataSource.isInitialized) {
     await AppDataSource.initialize();
   }
@@ -80,7 +80,7 @@ export default async function crawl(
     // TODO set all non canonical urls to crawled as well
 
     // get a unique list of valid urls on the same origin
-    const links: string[] = $('a[href]')
+    links = $('a[href]')
       .map((_, e) => {
         try {
           const href = $(e).attr('href');
@@ -126,23 +126,13 @@ export default async function crawl(
       })) ?? (await connection.manager.save(new Url(Url.urlToParts(url))));
     dbUrl.crawledAt = new Date();
     const issue = new CrawlIssue();
-    issue.name = error.name;
-    issue.description = error.message;
+    issue.name = (error as Error).name;
+    issue.description = (error as Error).message;
     issue.url = dbUrl;
     dbUrl.duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
     await connection.manager.save(dbUrl);
     await connection.manager.save(issue);
   }
   const duration = Number(parseHrtimeToSeconds(process.hrtime(startTime)));
-  return { duration };
+  return { duration, links };
 }
-async function complete() {
-  AppDataSource.destroy()
-}
-
-const worker = {
-  crawl,
-  complete,
-}
-export type Crawler = typeof worker;
-expose(worker);

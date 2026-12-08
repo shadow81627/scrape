@@ -2,7 +2,7 @@ function defaultSortFn(a: string, b: string) {
   return a.localeCompare(b);
 }
 
-function deepSort(src: object | array, comparator = defaultSortFn): object | array {
+function deepSort(src: object | unknown[], comparator = defaultSortFn): object | unknown[] {
   const data = JSON.parse(JSON.stringify(src));
 
   if (typeof data !== 'object' || !data) {

@@ -4,7 +4,7 @@ import { Url } from "../db/entity";
 import os from 'os';
 import { Pool, spawn } from "threads";
 import { Subject } from "rxjs";
-import { QueuedTask, ArbitraryThreadType } from "threads/dist/master/pool-types";
+import { QueuedTask } from "threads/dist/master/pool-types";
 
 export default async function taskQueueTest(): Promise<void> {
   const cpuCount = os.cpus().length;
@@ -40,7 +40,7 @@ export default async function taskQueueTest(): Promise<void> {
     size: cpuCount / 2,
   });
   type MySubject = {
-    task: QueuedTask<ArbitraryThreadType, any>;
+    task: QueuedTask<any, any>;
     startTime: [number, number];
     url: Url;
   };

@@ -1,14 +1,10 @@
 import 'reflect-metadata';
 import { Brackets, In, IsNull, Like, Not, Raw, SelectQueryBuilder } from 'typeorm';
-import { Url } from '../db/entity/Url';
-import { Pool, spawn, Worker } from 'threads';
-import os from 'os';
-import { Subject } from 'rxjs';
-import { QueuedTask } from 'threads/dist/master/pool';
-const cpuCount = os.cpus().length;
-import AppDataSource from '../db/data-source';
-import { Crawler } from './crawl';
 import { shuffle } from 'lodash';
+import { BasicCrawler, Configuration, RequestQueue } from 'crawlee';
+import AppDataSource from '../db/data-source';
+import { Url } from '../db/entity/Url';
+import crawl from './crawl';
 
 const allowedHosts = [
   'shop.coles.com.au',
@@ -35,112 +31,109 @@ const allowedHosts = [
   'blog.fatfreevegan.com',
 ];
 
-async function fetchCrawlUrls({
-  perPage = 10,
-  page = 1,
-}): Promise<[Url[], number]> {
-  const skip = perPage * page - perPage;
+async function fetchCrawlUrls(): Promise<Url[]> {
   const connection = AppDataSource;
   function defaultQuery(): SelectQueryBuilder<Url> {
     return connection
       .getRepository(Url)
-    .createQueryBuilder('url')
-    .where({
-      crawledAt: IsNull(),
-      image: IsNull(),
-      pathname: Not(Like('%.jpg')),
-    }).andWhere({
-      pathname: Not(Like('%/wprm_print/%')),
-    }).andWhere({
-      pathname: Not(Like('%/comment-page-%'))
-    }).andWhere({
-      pathname: Not(Like('%printrecipe%'))
-    })
-    .andWhere({
-      pathname: Not(Like('%.mp3'))
-    })
-    .andWhere({
-      pathname: Not(Like('/wp-content/%'))
-    })
-    .andWhere(
-      new Brackets((qb) => {
-        qb.where({ canonical: IsNull() }).orWhere({
-          canonical: Raw('canonicalId'),
-        });
-      }),
-    );
+      .createQueryBuilder('url')
+      .where({
+        crawledAt: IsNull(),
+        image: IsNull(),
+        pathname: Not(Like('%.jpg')),
+      })
+      .andWhere({
+        pathname: Not(Like('%/wprm_print/%')),
+      })
+      .andWhere({
+        pathname: Not(Like('%/comment-page-%')),
+      })
+      .andWhere({
+        pathname: Not(Like('%printrecipe%')),
+      })
+      .andWhere({
+        pathname: Not(Like('%.mp3')),
+      })
+      .andWhere({
+        pathname: Not(Like('/wp-content/%')),
+      })
+      .andWhere(
+        new Brackets((qb) => {
+          qb.where({ canonical: IsNull() }).orWhere({
+            canonical: Raw('canonicalId'),
+          });
+        }),
+      );
   }
-  const total = await defaultQuery()
-    .andWhere({ hostname: In(allowedHosts) })
-    .getCount();
+  // One shuffled pass over every allowed host, so no single host starves the
+  // queue. Crawlee owns ordering and concurrency from here.
   let urls: Url[] = [];
   for (const hostname of allowedHosts) {
     const results = await defaultQuery()
       .andWhere({ hostname })
       .orderBy('createdAt', 'ASC')
-      .take(perPage)
-      .skip(skip)
       .getMany();
     urls = shuffle([...urls, ...results]);
   }
-  return [urls, total];
+  return urls;
 }
-type MySubject = {
-  task: QueuedTask<ArbitraryThreadType, { duration: number }>;
-  url: Url;
-};
+
+/**
+ * Queue links found on a crawled page, skipping any the database already
+ * marks crawled so a run never re-fetches a page it has seen before.
+ */
+async function addUncrawledRequests(
+  addRequests: (requests: string[]) => Promise<void>,
+  links: string[],
+): Promise<void> {
+  if (!links.length) {
+    return;
+  }
+  const crawled = await AppDataSource.getRepository(Url).find({
+    where: { url: In(links), crawledAt: Not(IsNull()) },
+    select: { url: true },
+  });
+  const crawledUrls = new Set(crawled.map((url) => url.url));
+  const fresh = links.filter((link) => !crawledUrls.has(link));
+  if (fresh.length) {
+    await addRequests(fresh);
+  }
+}
 
 (async () => {
   await AppDataSource.initialize();
-  const connection = AppDataSource;
-  const pool = Pool(() => spawn<Crawler>(new Worker('./crawl.ts')), {
-    size: 1,
-  });
-  const $tasks = new Subject<MySubject>();
-  $tasks.subscribe({
-    next: taskDone,
-  });
+  // Nothing Crawlee stores between runs matters: the MySQL url table is the
+  // queue that survives, so keep its storage in memory.
+  Configuration.getGlobalConfig().set('persistStorage', false);
+  const requestQueue = await RequestQueue.open();
+  const urls = await fetchCrawlUrls();
+  await requestQueue.addRequests(
+    urls.map((url) => ({ url: url.url, uniqueKey: url.id })),
+  );
+  console.log('Queued', urls.length, 'urls to crawl.');
+
   let iteration = 0;
-  async function taskDone({ task, url }: MySubject) {
-    const connection = AppDataSource;
-    const { duration } = await task;
-    iteration++;
-    console.log(iteration, url.url, duration);
-    url.duration = duration;
-    url.crawledAt = new Date();
-    await connection.manager.save(url);
-    // if (iteration === ((perPage * page) - perPage) - (perPage / 2)) {
-    //   await paginatedCrawl();
-    // }
+  const crawler = new BasicCrawler({
+    requestQueue,
+    // The old thread pool ran one browser at a time; keep that.
+    maxConcurrency: 1,
+    maxRequestRetries: 1,
+    // getHtml allows a 120s page timeout plus a 15s settle.
+    requestHandlerTimeoutSecs: 300,
+    requestHandler: async ({ request, addRequests }) => {
+      const { duration, links } = await crawl(request.url);
+      iteration++;
+      console.log(iteration, request.url, duration);
+      await addUncrawledRequests(addRequests, links);
+    },
+    failedRequestHandler: async ({ request, error }) => {
+      console.error('Crawler request failed', request.url, error);
+    },
+  });
+
+  try {
+    await crawler.run();
+  } finally {
+    await AppDataSource.destroy();
   }
-  const perPage = Math.ceil((cpuCount * 2) / allowedHosts.length);
-  let page = 1;
-  async function paginatedCrawl(): Promise<void> {
-    const [urls, total] = await fetchCrawlUrls({ page, perPage });
-    console.log(
-      'Page',
-      page,
-      'queuing',
-      urls.length,
-      'tasks of',
-      total,
-      'total urls to crawl.',
-    );
-    page++;
-    if (!urls || !urls.length) {
-      console.log('No urls found, terminating queue and database connection.');
-      pool.queue(({ complete }) => complete());
-      await pool.completed();
-      await connection.destroy();
-      await pool.terminate();
-      return;
-    }
-    for (const url of urls) {
-      const task = pool.queue(({ crawl }) => crawl(url.url));
-      $tasks.next({ task, url });
-    }
-    await pool.completed();
-    return await paginatedCrawl();
-  }
-  await paginatedCrawl();
 })();
