@@ -1,20 +1,22 @@
-import { Like } from "typeorm";
-import AppDataSource from "../db/data-source";
-import { Url } from "../db/entity";
+import { like } from 'drizzle-orm';
+import getOrCreateConnection from '../utils/getOrCreateConnection';
+import { url as urlTable } from '../db/schema';
 
 export default async function filterSearchParams(): Promise<void> {
-  const disallowedParams = [
-    'adobe_mc',
-  ]
-  const connection = AppDataSource;
-  const [links, total] = await connection.manager.findAndCount(Url, {
-    where: [{ search: Like('%adobe_mc%') }],
-  });
-  console.log('total', total);
+  const disallowedParams = ['adobe_mc'];
+  const db = getOrCreateConnection();
+  const links = db
+    .select()
+    .from(urlTable)
+    .where(like(urlTable.search, '%adobe_mc%'))
+    .all();
+  console.log('total', links.length);
   for (const link of links) {
-    const filteredSearch = new URLSearchParams(link.search ?? '')
-    disallowedParams.forEach(param => filteredSearch.delete(param))
+    const filteredSearch = new URLSearchParams(link.search ?? '');
+    disallowedParams.forEach((param) => filteredSearch.delete(param));
     link.search = filteredSearch.toString();
   }
-  // await connection.manager.save(links)
+  // for (const link of links) {
+  //   db.update(urlTable).set({ search: link.search }).where(eq(urlTable.id, link.id)).run();
+  // }
 }

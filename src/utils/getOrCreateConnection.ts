@@ -1,6 +1,20 @@
-import { DataSource } from 'typeorm';
-import AppDataSource from '../db/data-source'
-export default function getOrCreateConnection(): DataSource {
-  AppDataSource.isInitialized
-  return AppDataSource;
+import {
+  AppConnection,
+  AppDatabase,
+  createDatabase,
+  getDbFile,
+} from '../db/data-source';
+
+let connection: AppConnection | undefined;
+
+export default function getOrCreateConnection(): AppDatabase {
+  if (!connection) {
+    connection = createDatabase(getDbFile());
+  }
+  return connection.db;
+}
+
+export function closeConnection(): void {
+  connection?.sqlite.close();
+  connection = undefined;
 }

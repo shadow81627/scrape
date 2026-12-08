@@ -1,50 +1,62 @@
-import AppDataSource from '../db/data-source';
-import { Url } from '../db/entity';
+import { eq } from 'drizzle-orm';
+import getOrCreateConnection from '../utils/getOrCreateConnection';
+import { url as urlTable, UrlRow } from '../db/schema';
+import { generateId, getUrl, urlRow, urlToParts } from '../db/url';
 
 export default async function incorrectUIrlIds(): Promise<string> {
-  const connection = AppDataSource;
+  const db = getOrCreateConnection();
   console.log('fetch all urls to check id');
-  const links = await connection.manager.find(Url, {
-    relations: { canonical: true },
-  });
-  const newIds = [];
-  const linksToDelete: Url[] = [];
+  const links = db.select().from(urlTable).all();
+  const byId = new Map<string, UrlRow>(
+    links.filter((link) => link.id).map((link) => [link.id, link]),
+  );
+  const newIds: string[] = [];
+  const linksToDelete: UrlRow[] = [];
   let iteration = 0;
   console.log('total urls to check for incorrect id', links.length);
   for (const link of links) {
     iteration++;
-    const canonicalId = Url.generateId(Url.urlToParts(link.url));
+    const canonicalId = generateId(urlToParts(getUrl(link)));
     if (canonicalId !== link.id) {
-      console.log(iteration, link.url);
-      const foundCanonical = links.find((link) => link.id === canonicalId);
+      console.log(iteration, getUrl(link));
+      const foundCanonical = byId.get(canonicalId);
+      const now = new Date();
       if (foundCanonical) {
-        if (
-          !link.canonical ||
-          (link.canonical?.id && link.canonical?.id === link.id)
-        ) {
-          link.canonical = foundCanonical;
-          await connection.manager.save(link);
+        if (!link.canonicalId || link.canonicalId === link.id) {
+          db.update(urlTable)
+            .set({ canonicalId: foundCanonical.id, updatedAt: now })
+            .where(eq(urlTable.id, link.id))
+            .run();
+          link.canonicalId = foundCanonical.id;
         }
       } else {
-        const newCanonical = new Url(Url.urlToParts(link.url));
-        connection.manager.merge(Url, newCanonical, { ...link, id: undefined });
-        await connection.manager.save(newCanonical);
-        link.canonical = newCanonical;
-        await connection.manager.save(link);
+        const newCanonical = urlRow(urlToParts(getUrl(link)), {
+          crawledAt: link.crawledAt,
+          duration: link.duration,
+        });
+        db.insert(urlTable).values(newCanonical).onConflictDoNothing().run();
+        byId.set(newCanonical.id, { ...link, ...newCanonical });
+        db.update(urlTable)
+          .set({ canonicalId: newCanonical.id, updatedAt: now })
+          .where(eq(urlTable.id, link.id))
+          .run();
+        link.canonicalId = newCanonical.id;
       }
-      if (
-        link.canonical &&
-        link.canonical.id &&
-        link.canonical.id !== link.id
-      ) {
+      if (link.canonicalId && link.canonicalId !== link.id) {
         linksToDelete.push(link);
       }
       newIds.push(canonicalId);
     }
   }
-  const response = `total incorrect url ids ${newIds.length}`
+  const now = new Date();
+  for (const link of linksToDelete) {
+    db.update(urlTable)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(urlTable.id, link.id))
+      .run();
+  }
+  const response = `total incorrect url ids ${newIds.length}`;
   console.log(response);
   console.log('soft delete', linksToDelete.length, 'incorrect id links');
-  await connection.manager.softRemove(linksToDelete);
   return response;
 }

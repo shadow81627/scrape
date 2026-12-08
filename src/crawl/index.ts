@@ -1,54 +1,50 @@
-import 'reflect-metadata';
-import { Brackets, In, IsNull, Like, Not, Raw, SelectQueryBuilder } from 'typeorm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  not,
+  or,
+} from 'drizzle-orm';
 import { shuffle } from 'lodash';
 import { BasicCrawler, Configuration, RequestQueue } from 'crawlee';
-import AppDataSource from '../db/data-source';
-import { Url } from '../db/entity/Url';
+import getOrCreateConnection, { closeConnection } from '../utils/getOrCreateConnection';
+import { UrlRow, url as urlTable } from '../db/schema';
+import { generateId, getUrl, urlToParts } from '../db/url';
 import crawl, { allowedHosts } from './crawl';
 
-async function fetchCrawlUrls(): Promise<Url[]> {
-  const connection = AppDataSource;
-  function defaultQuery(): SelectQueryBuilder<Url> {
-    return connection
-      .getRepository(Url)
-      .createQueryBuilder('url')
-      .where({
-        crawledAt: IsNull(),
-        image: IsNull(),
-        pathname: Not(Like('%.jpg')),
-      })
-      .andWhere({
-        pathname: Not(Like('%/wprm_print/%')),
-      })
-      .andWhere({
-        pathname: Not(Like('%/comment-page-%')),
-      })
-      .andWhere({
-        pathname: Not(Like('%printrecipe%')),
-      })
-      .andWhere({
-        pathname: Not(Like('%.mp3')),
-      })
-      .andWhere({
-        pathname: Not(Like('/wp-content/%')),
-      })
-      .andWhere(
-        new Brackets((qb) => {
-          qb.where({ canonical: IsNull() }).orWhere({
-            canonical: Raw('canonicalId'),
-          });
-        }),
-      );
-  }
+function fetchHostUrls(hostname: string): UrlRow[] {
+  const db = getOrCreateConnection();
+  return db
+    .select()
+    .from(urlTable)
+    .where(
+      and(
+        isNull(urlTable.crawledAt),
+        not(like(urlTable.pathname, '%.jpg')),
+        not(like(urlTable.pathname, '%/wprm_print/%')),
+        not(like(urlTable.pathname, '%/comment-page-%')),
+        not(like(urlTable.pathname, '%printrecipe%')),
+        not(like(urlTable.pathname, '%.mp3')),
+        not(like(urlTable.pathname, '/wp-content/%')),
+        // A page is queued when it has no canonical target or is its own.
+        or(isNull(urlTable.canonicalId), eq(urlTable.canonicalId, urlTable.id)),
+        eq(urlTable.hostname, hostname),
+      ),
+    )
+    .orderBy(asc(urlTable.createdAt))
+    .all();
+}
+
+function fetchCrawlUrls(): UrlRow[] {
   // One shuffled pass over every allowed host, so no single host starves the
   // queue. Crawlee owns ordering and concurrency from here.
-  let urls: Url[] = [];
+  let urls: UrlRow[] = [];
   for (const hostname of allowedHosts) {
-    const results = await defaultQuery()
-      .andWhere({ hostname })
-      .orderBy('createdAt', 'ASC')
-      .getMany();
-    urls = shuffle([...urls, ...results]);
+    urls = shuffle([...urls, ...fetchHostUrls(hostname)]);
   }
   return urls;
 }
@@ -64,43 +60,41 @@ async function addUncrawledRequests(
   if (!links.length) {
     return;
   }
-  const linkIds = links.map((link) => Url.generateId(Url.urlToParts(link)));
+  const db = getOrCreateConnection();
+  const linkIds = links.map((link) => generateId(urlToParts(link)));
   const crawledIds = new Set<string>();
   // Chunk the IN list: a page can carry thousands of links.
   const chunkSize = 500;
   for (let start = 0; start < linkIds.length; start += chunkSize) {
     const chunk = linkIds.slice(start, start + chunkSize);
-    const crawled = await AppDataSource.getRepository(Url).find({
-      where: { id: In(chunk), crawledAt: Not(IsNull()) },
-      select: { id: true },
-    });
-    crawled.forEach((url) => {
-      if (url.id) {
-        crawledIds.add(url.id);
-      }
-    });
+    const crawled = db
+      .select({ id: urlTable.id })
+      .from(urlTable)
+      .where(
+        and(inArray(urlTable.id, chunk), isNotNull(urlTable.crawledAt)),
+      )
+      .all();
+    crawled.forEach((row) => crawledIds.add(row.id));
   }
-  const fresh = links.filter(
-    (_, index) => !crawledIds.has(linkIds[index]),
-  );
+  const fresh = links.filter((_, index) => !crawledIds.has(linkIds[index]));
   if (fresh.length) {
     await addRequests(fresh);
   }
 }
 
 (async () => {
-  await AppDataSource.initialize();
+  getOrCreateConnection();
   try {
-    // Nothing Crawlee stores between runs matters: the MySQL url table is the
+    // Nothing Crawlee stores between runs matters: the SQLite url table is the
     // queue that survives, so keep its storage in memory.
     const configuration = new Configuration({ persistStorage: false });
     const requestQueue = await RequestQueue.open(undefined, {
       config: configuration,
     });
-    const urls = await fetchCrawlUrls();
+    const urls = fetchCrawlUrls();
     // The url string is the one queue key, for seeds and discovered links
     // alike, so a page never enters the queue twice.
-    await requestQueue.addRequests(urls.map((url) => ({ url: url.url })));
+    await requestQueue.addRequests(urls.map((row) => ({ url: getUrl(row) })));
     console.log('Queued', urls.length, 'urls to crawl.');
 
     let iteration = 0;
@@ -129,6 +123,6 @@ async function addUncrawledRequests(
 
     await crawler.run();
   } finally {
-    await AppDataSource.destroy();
+    closeConnection();
   }
 })();

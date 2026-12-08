@@ -21,7 +21,9 @@ import ImageObject from '../models/ImageObject';
 import probe from 'probe-image-size';
 import NutritionInformation from '../models/NutritionInformation';
 import RecipeCategory from '../models/RecipeCategory';
-import { userAgent } from '../utils/probeImage';
+
+const userAgent =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:106.0) Gecko/20100101 Firefox/106.0';
 
 interface ProcessLinkDataParams {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
