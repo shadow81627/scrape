@@ -170,8 +170,8 @@ importers:
         specifier: 6.6.7
         version: 6.6.7
       '@types/cheerio':
-        specifier: 0.22.22
-        version: 0.22.22
+        specifier: 0.22.35
+        version: 0.22.35
       '@types/he':
         specifier: 1.1.1
         version: 1.1.1
@@ -710,8 +710,8 @@ packages:
   '@types/better-sqlite3@9.6.0':
     resolution: {integrity: sha512-ZEEwBSgMu7GYJOynoagg5X9JbxfL6dTJDsgViJIqh67jV44kyOr9RXfmFjLK5rzC4MWssP06t9hu/JwGDnUbCg==}
 
-  '@types/cheerio@0.22.22':
-    resolution: {integrity: sha512-05DYX4zU96IBfZFY+t3Mh88nlwSMtmmzSYaQkKN48T495VV1dkHSah6qYyDTN5ngaS0i0VonH37m+RuzSM0YiA==}
+  '@types/cheerio@0.22.35':
+    resolution: {integrity: sha512-yD57BchKRvTV+JD53UZ6PD8KWY5g5rvvMLRnZR3EQBCZXiDT/HR+pKpMzFGlWNhFrXlo7VPZXtKvIEwZkAWOIA==}
 
   '@types/content-type@1.1.9':
     resolution: {integrity: sha512-Hq9IMnfekuOCsEmYl4QX2HBrT+XsfXiupfrLLY8Dcf3Puf4BkBOxSbWYTITSOQAhJoYPBez+b4MJRpIYL65z8A==}
@@ -3501,7 +3501,7 @@ snapshots:
     dependencies:
       '@types/node': 22.20.7
 
-  '@types/cheerio@0.22.22':
+  '@types/cheerio@0.22.35':
     dependencies:
       '@types/node': 22.20.7
 
