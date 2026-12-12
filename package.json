@@ -47,7 +47,7 @@
     "probe-image-size": "7.2.3",
     "rxjs": "7.5.7",
     "schema-dts": "0.7.1",
-    "slugify": "1.4.5",
+    "slugify": "1.6.9",
     "threads": "1.7.0",
     "uuid": "8.3.1",
     "yargs": "16.0.3"
