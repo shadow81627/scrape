@@ -191,8 +191,8 @@ importers:
         specifier: 8.3.0
         version: 8.3.0
       '@types/yargs':
-        specifier: 15.0.8
-        version: 15.0.8
+        specifier: 15.0.20
+        version: 15.0.20
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -770,8 +770,8 @@ packages:
   '@types/yargs-parser@15.0.0':
     resolution: {integrity: sha512-FA/BWv8t8ZWJ+gEOnLLd8ygxH/2UFbAvgEonyfN6yWGLKc7zVjbpl2Y4CTjid9h2RfgPP6SEt6uHwEOply00yw==}
 
-  '@types/yargs@15.0.8':
-    resolution: {integrity: sha512-b0BYzFUzBpOhPjpl1wtAHU994jBeKF4TKVlT7ssFv44T617XNcPdRoG4AzHLVshLzlrF7i3lTelH7UbuNYV58Q==}
+  '@types/yargs@15.0.20':
+    resolution: {integrity: sha512-KIkX+/GgfFitlASYCGoSF+T4XRXhOubJLhkLVtSfsRTe9jWMmuM2g28zQ41BtPTG7TRBb2xHW+LCNVE9QR/vsg==}
 
   '@typescript-eslint/eslint-plugin@4.4.0':
     resolution: {integrity: sha512-RVt5wU9H/2H+N/ZrCasTXdGbUTkbf7Hfi9eLiA8vPQkzUJ/bLDCC3CsoZioPrNcnoyN8r0gT153dC++A4hKBQQ==}
@@ -3556,7 +3556,7 @@ snapshots:
 
   '@types/yargs-parser@15.0.0': {}
 
-  '@types/yargs@15.0.8':
+  '@types/yargs@15.0.20':
     dependencies:
       '@types/yargs-parser': 15.0.0
 
